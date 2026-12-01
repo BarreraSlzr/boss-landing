@@ -227,7 +227,11 @@ three.js puro, procedural e interactivo, como se pidió.
   (solo lo rellenan los bots: se responde `ok` sin reenviar nada), rate limit
   de 5 solicitudes válidas cada 10 minutos por IP (en memoria, por instancia) y
   validación de `Origin` contra el host del despliegue.
+- **Orígenes aceptados**: `bossingenieria.com`, `www.bossingenieria.com` y
+  `boss.internetfriends.xyz` (demo del portafolio) vienen en
+  `DEFAULT_ORIGINS`; el mismo host del despliegue también pasa, así que sirve
+  en previews. `ALLOWED_ORIGINS` (env, separada por comas) suma dominios extra.
 - **Variables**: `DISCORD_WEBHOOK_URL` (obligatoria) y `ALLOWED_ORIGINS`
-  (opcional, lista separada por comas si el sitio se sirve desde otro dominio).
+  (opcional).
 - Solo las solicitudes válidas gastan cuota y abren el webhook; las inválidas o
   con el campo trampa mueren antes de tocar Discord.

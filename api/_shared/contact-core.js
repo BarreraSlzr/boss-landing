@@ -22,6 +22,17 @@ export const MAX_BODY_BYTES = 8 * 1024
 /** Campo trampa: invisible para personas; los bots lo rellenan. */
 export const HONEYPOT_FIELD = 'b_url'
 
+/**
+ * Dominios públicos del sitio: el del cliente y el del portafolio donde vive
+ * la demo. Sirven aunque el `Host` del despliegue llegue reescrito por un
+ * proxy; ALLOWED_ORIGINS (env) se suma a esta lista.
+ */
+export const DEFAULT_ORIGINS = [
+  'https://bossingenieria.com',
+  'https://www.bossingenieria.com',
+  'https://boss.internetfriends.xyz',
+]
+
 export function clip(value, n) {
   const s = String(value ?? '').trim()
   return s.length > n ? s.slice(0, n) : s
@@ -170,7 +181,7 @@ export function clientIp(headers = {}) {
 
 /**
  * Origen permitido: mismo host del despliegue o allowlist explícita
- * (ALLOWED_ORIGINS, separada por comas). Sin cabecera Origin se deja pasar.
+ * (DEFAULT_ORIGINS + ALLOWED_ORIGINS). Sin cabecera Origin se deja pasar.
  */
 export function isAllowedOrigin(origin, host, allow = []) {
   if (!origin) return true

@@ -3,12 +3,14 @@
  * El secreto vive solo en DISCORD_WEBHOOK_URL (Vercel / .env.local).
  *
  * Blindajes: límite de cuerpo, honeypot, rate limit por IP y validación de
- * Origin (ALLOWED_ORIGINS) para que el endpoint no sirva de relay de spam.
+ * Origin (dominios del sitio + ALLOWED_ORIGINS) para que el endpoint no sirva
+ * de relay de spam.
  */
 import {
   buildDiscordPayload,
   clientIp,
   createRateLimiter,
+  DEFAULT_ORIGINS,
   isAllowedOrigin,
   isHoneypotFilled,
   postDiscord,
@@ -18,10 +20,13 @@ import {
 
 // En serverless el contador es por instancia: frena ráfagas, no es un WAF.
 const limit = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 5 })
-const allowedOrigins = String(process.env.ALLOWED_ORIGINS || '')
-  .split(',')
-  .map((s) => s.trim())
-  .filter(Boolean)
+const allowedOrigins = [
+  ...DEFAULT_ORIGINS,
+  ...String(process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
+]
 
 function fail(res, status, error, extra) {
   res.status(status).json({ ok: false, error, ...extra })
