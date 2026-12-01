@@ -168,6 +168,10 @@ test/smoke.mjs mundo validado en Node (sin DOM)
 - **Chip de ayuda** (`#kbd-hint`, esquina inferior izquierda): aparece solo en
   escritorio, se desvanece solo a los 12 s y no vuelve tras el primer uso.
   `body.touring` lo oculta mientras dura el piloto automático.
+- **El formulario manda dentro de su campo**: en `input`, `textarea`,
+  `select` y `contenteditable` las flechas e Inicio/Fin mueven el cursor o la
+  opción, no la historia. El foco de teclado se ve con anillo propio en rail,
+  dock y play/stop (`:focus-visible`, ya no `outline: none`).
 
 ## Capa técnica: una sola vez, bien hecha
 
@@ -200,6 +204,11 @@ test/smoke.mjs mundo validado en Node (sin DOM)
   contacto y no aportaba a la conversión.
 - **Teaser final**: en el cabezal del tubo, una etiqueta
   “SIGUIENTE TRAMO · TU PROYECTO” cierra el recorrido empujando al contacto.
+- **Geometría medida, no supuesta**: las secciones solo declaran `min-height`,
+  así que el motor mide los `offsetTop` reales (y los remide con
+  `ResizeObserver` cuando el textarea se estira) y convierte scroll ↔ estación
+  interpolando entre ellos. Una sección más alta que el viewport ya no
+  desalinea rail, deeplink ni encuadre de cámara.
 
 ## Sobre la skill "scroll-world"
 
@@ -208,3 +217,17 @@ pipeline de **video IA** (APIs de pago, mp4 con scroll-scrub), no un motor de
 three.js. Del concepto se tomó lo valioso — vuelo continuo sin cortes, dwells en
 cada escena, avance dirigido por el scroll — pero la implementación aquí es
 three.js puro, procedural e interactivo, como se pidió.
+
+## Endpoint de cotización (`/api/contact`)
+
+- **Una sola lógica**: `api/_shared/contact-core.js` la comparten la función de
+  Vercel y el middleware de `vite.config.js`; dev y producción validan igual y
+  arman el mismo embed de Discord (antes eran dos copias que ya divergían).
+- **Blindaje**: cuerpo máximo de 8 KB, campo trampa `input[name="b_url"]`
+  (solo lo rellenan los bots: se responde `ok` sin reenviar nada), rate limit
+  de 5 solicitudes válidas cada 10 minutos por IP (en memoria, por instancia) y
+  validación de `Origin` contra el host del despliegue.
+- **Variables**: `DISCORD_WEBHOOK_URL` (obligatoria) y `ALLOWED_ORIGINS`
+  (opcional, lista separada por comas si el sitio se sirve desde otro dominio).
+- Solo las solicitudes válidas gastan cuota y abren el webhook; las inválidas o
+  con el campo trampa mueren antes de tocar Discord.
