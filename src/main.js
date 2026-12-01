@@ -178,6 +178,11 @@ function buildSections() {
           <label class="qf-field qf-wide"><span>Requerimiento</span>
             <textarea name="notas" rows="3" placeholder="Sitio, metros lineales, diámetros, si hay planos o visita pendiente…"></textarea>
           </label>
+          <div class="qf-hp" aria-hidden="true">
+            <label>No rellenar este campo
+              <input type="text" name="b_url" tabindex="-1" autocomplete="off">
+            </label>
+          </div>
           <div class="qf-actions">
             <button class="btn btn-ghost btn-wa-continue" type="button" id="quote-wa" aria-label="Continuar en WhatsApp">
               <span>Continuar en</span>
@@ -429,7 +434,7 @@ const world = buildWorld(scene)
 const { posCurve, lookCurve, updaters } = world
 
 // sonda de rendimiento (solo lectura, para pruebas)
-window.__BOSS_DEBUG__ = { renderer, scene, world, camera }
+if (import.meta.env.DEV) window.__BOSS_DEBUG__ = { renderer, scene, world, camera }
 
 // ---------- motor de scroll ----------
 // La cámara llega al punto k cuando la sección k está centrada
@@ -497,18 +502,59 @@ let activeIdx = -1
 let fovNow = 38
 let prevCT = null
 
-function maxScroll() {
-  return Math.max(1, document.documentElement.scrollHeight - innerHeight)
+// ---------- geometría de secciones ----------
+// Las secciones solo declaran min-height: el formulario (o el textarea que el
+// usuario estira) las hace más altas que el viewport. Por eso el paso entre
+// estaciones no es fijo: se miden los offsets reales y se interpola entre
+// ellos con un índice continuo (0 → n-1), equivalente al antiguo scrollY / h.
+let offsets = []
+function measureSections() {
+  offsets = sections.map((s) => s.offsetTop)
+  for (let i = 1; i < offsets.length; i++) {
+    if (offsets[i] <= offsets[i - 1]) offsets[i] = offsets[i - 1] + 1
+  }
+  return offsets
 }
+measureSections()
+
+/** Índice continuo (0 → n-1) de la estación bajo una posición de scroll. */
+function idxSpaceAt(y) {
+  const last = offsets.length - 1
+  if (last < 1 || y <= offsets[0]) return 0
+  if (y >= offsets[last]) return last
+  let i = 0
+  while (i < last - 1 && y >= offsets[i + 1]) i++
+  const span = offsets[i + 1] - offsets[i]
+  return span > 0 ? i + (y - offsets[i]) / span : i
+}
+
+/** Posición de scroll de un índice continuo (inversa de idxSpaceAt). */
+function scrollForIdxSpace(v) {
+  const last = offsets.length - 1
+  if (last < 1) return 0
+  const clamped = Math.min(last, Math.max(0, v))
+  if (clamped >= last) return offsets[last]
+  const i = Math.floor(clamped)
+  const f = clamped - i
+  return offsets[i] + (offsets[i + 1] - offsets[i]) * f
+}
+
 function readScroll() {
   // 15 tramos de cámara entre las 16 secciones originales; el escenario 16
   // (COTIZACIÓN) es un tramo propio más allá de p = 1
-  targetP = Math.max(0, scrollY / sectionH() / 15)
+  targetP = Math.max(0, idxSpaceAt(scrollY) / 15)
   progressBar.style.width = `${Math.min(1, targetP) * 100}%`
   updateActive()
 }
-function sectionH() {
-  return sections[0].offsetHeight || innerHeight
+
+// si una sección cambia de alto (formulario, textarea estirado, rotación…)
+// se remide y se realinea el motor con la posición actual
+if (typeof ResizeObserver !== 'undefined') {
+  const sectionObserver = new ResizeObserver(() => {
+    measureSections()
+    readScroll()
+  })
+  sections.forEach((s) => sectionObserver.observe(s))
 }
 function syncSceneDock(idx) {
   const inScenes = idx >= SCENE_FIRST && idx <= SCENE_LAST
@@ -518,8 +564,7 @@ function syncSceneDock(idx) {
 }
 
 function updateActive() {
-  const h = sectionH()
-  const idx = Math.min(sections.length - 1, Math.max(0, Math.floor(scrollY / h + 0.5)))
+  const idx = Math.min(sections.length - 1, Math.max(0, Math.round(idxSpaceAt(scrollY))))
   if (idx !== activeIdx) {
     activeIdx = idx
     sections.forEach((s, i) => s.classList.toggle('active', i === idx))
@@ -530,7 +575,8 @@ function updateActive() {
 }
 
 function gotoSection(idx, instant = false) {
-  window.scrollTo({ top: idx * sectionH(), behavior: instant ? 'instant' : (reduced ? 'auto' : 'smooth') })
+  const top = Math.round(offsets[idx] ?? 0)
+  window.scrollTo({ top, behavior: instant ? 'instant' : (reduced ? 'auto' : 'smooth') })
 }
 
 // ---------- viajes entre escenarios: vuelo al destino ----------
@@ -713,6 +759,12 @@ syncTourControls()
 const isTourControl = (t) =>
   t instanceof Element && !!t.closest('#tour-toggle, #tour-btn')
 
+// Dentro de un campo del formulario el teclado manda: las flechas mueven el
+// cursor, cambian la opción del <select> o hacen scroll en el textarea.
+const isFormField = (t) =>
+  t instanceof Element &&
+  !!t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')
+
 // gestos del usuario detienen el tour (excepto el propio play/stop)
 addEventListener('wheel', cancelTour, { passive: true })
 addEventListener(
@@ -787,6 +839,7 @@ if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
 }
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return
+  if (isFormField(e.target)) return
   const nav = {
     ArrowDown: 1, PageDown: 1, ArrowRight: 1,
     ArrowUp: -1, PageUp: -1, ArrowLeft: -1,
@@ -809,6 +862,7 @@ for (const ev of ['wheel', 'touchstart']) {
 }
 addEventListener('scroll', readScroll, { passive: true })
 addEventListener('resize', () => {
+  measureSections()
   renderer.setSize(innerWidth, innerHeight)
   camera.aspect = innerWidth / innerHeight
   camera.updateProjectionMatrix()
@@ -868,7 +922,7 @@ function frame() {
     const u = Math.min(1, (performance.now() - flight.t0) / flight.dur)
     p = flight.fromP + (flight.toP - flight.fromP) * easeInOut(u)
     targetP = p
-    window.scrollTo(0, p * 15 * sectionH())
+    window.scrollTo(0, scrollForIdxSpace(p * 15))
     if (u >= 1) endFlight()
   }
   // amortiguación del scroll (se salta durante el vuelo, ya va conducido)
