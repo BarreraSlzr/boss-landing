@@ -8,6 +8,7 @@ import * as THREE from 'three'
 import { BRAND, TOPICS, HERO, FINALE, CLIENTS, TECH, ZONES, STATION_SLUGS } from './data.js'
 import waIcon from './assets/whatsapp.svg?raw'
 import { buildWorld } from './world.js'
+import { mailtoHref, waHref } from './contact-links.js'
 
 const $ = (sel) => document.querySelector(sel)
 
@@ -64,22 +65,6 @@ function buildSections() {
   })
 
   // final / contacto — extensiones: WhatsApp, mailto enriquecido, mapa temático y carrusel
-  const mailtoHref = () => {
-    const subject = 'Cotización de proyecto — BOSS'
-    const body = [
-      'Hola BOSS,',
-      '',
-      'Me interesa solicitar una cotización.',
-      '',
-      'Nombre:',
-      'Empresa:',
-      'Proyecto:',
-      'Teléfono:',
-      '',
-      '— Enviado desde boss.internetfriends.xyz',
-    ].join('\n')
-    return `mailto:${BRAND.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
-  }
   const navWa = document.getElementById('nav-wa')
   if (navWa) {
     navWa.href = `https://wa.me/${BRAND.whatsapp}?text=${encodeURIComponent('Hola BOSS — quiero cotizar un proyecto.')}`
@@ -87,10 +72,6 @@ function buildSections() {
     // sin <title> del SVG: evita “WhatsAppWhatsApp” en el texto accesible
     const chipIcon = waIcon.replace(/<title>[\s\S]*?<\/title>/i, '')
     navWa.innerHTML = `<span class="wa-chip-glyph" aria-hidden="true">${chipIcon}</span><span class="wa-chip-label">WhatsApp</span>`
-  }
-  const waHref = () => {
-    const text = 'Hola BOSS — me interesa una cotización de proyecto. (vía boss.internetfriends.xyz)'
-    return `https://wa.me/${BRAND.whatsapp}?text=${encodeURIComponent(text)}`
   }
   const mapEmbed = `https://www.google.com/maps?q=${encodeURIComponent(BRAND.mapsQuery)}&z=16&hl=es&output=embed`
   const mapLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(BRAND.mapsQuery)}`
