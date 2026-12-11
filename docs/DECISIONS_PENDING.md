@@ -50,33 +50,32 @@ disponible sin castigos globales: el límite es por IP, no por sitio.
 
 ---
 
-## D2. ¿La demo `boss.internetfriends.xyz` se habilita por entorno?
+## D2. RESUELTA — La demo `boss.internetfriends.xyz` queda en `DEFAULT_ORIGINS`
 
-**Contexto.** INT-78 saca `https://boss.internetfriends.xyz` de
-`DEFAULT_ORIGINS`. Es la demo del portafolio, no un dominio del cliente. Si se
-quiere que su formulario siga funcionando, hay que declararla en
-`ALLOWED_ORIGINS` en el entorno de Vercel que la sirve (idealmente solo el
-proyecto/preview de la demo). En producción del cliente no debe estar.
+**Decisión (Emmanuel, 11 dic 2026).** `https://boss.internetfriends.xyz` vuelve
+a `DEFAULT_ORIGINS` junto con `https://bossingenieria.com` y
+`https://www.bossingenieria.com`, para que la demo del portafolio siga enviando
+el formulario. INT-78 la había sacado de la lista por defecto; esta decisión
+revierte ese punto: se elige la opción 3.
 
-**Opciones.**
-1. Declararla en `ALLOWED_ORIGINS` del proyecto de demo (preview) y dejarla
-   fuera de producción.
-2. No habilitarla: la demo usa WhatsApp y `mailto:` únicamente.
-3. Volver a meterla en `DEFAULT_ORIGINS`.
+**Contexto.** La demo del portafolio sirve esta misma landing y su formulario
+hace `fetch` al mismo `/api/contact`, así que su `Origin` tiene que estar en la
+allowlist o el endpoint responde `403`. Habilitarla con `ALLOWED_ORIGINS` en el
+entorno de la demo (opción 1) obligaba a mantener una variable de entorno
+aparte; no habilitarla (opción 2) rompía el envío desde la demo.
 
-**Recomendación.** Opción 1 si la demo necesita enviar a Discord; opción 2 si la
-demo solo es visual. La opción 3 se descarta: acopla el dominio del portafolio
-al código del cliente y amplía la superficie de un endpoint con secreto.
+**Cómo simplifica y robustece.** Queda una sola lista versionada en código
+(`DEFAULT_ORIGINS`) con los tres orígenes, idéntica en dev y producción: la demo
+no depende de que `ALLOWED_ORIGINS` exista, esté bien escrita o se configure en
+el proyecto correcto, así que no puede romperse en silencio por una variable
+ausente o mal tipeada. El rechazo de peticiones sin `Origin`, con
+`Origin: null` o con un origen ajeno se mantiene en `403` (ver D3): la
+superficie del endpoint sigue siendo una allowlist corta y auditable.
+`ALLOWED_ORIGINS` sigue disponible, opcional, solo para previews con dominio
+propio o despliegues alternos.
 
-**Cómo simplifica y robustece.** La allowlist de producción queda reducida a los
-dominios del cliente (mínimo privilegio) y la configuración de la demo vive
-donde corresponde, en variables de entorno, sin tocar código ni redeploy del
-cliente. El equipo no mezcla leads de la demo con los del negocio, el cliente
-BOSS no recibe tráfico de un dominio ajeno y los visitantes de la demo siguen
-teniendo un canal claro (WhatsApp) aunque el endpoint no acepte su Origin.
-
-> Acción si se elige la opción 1: definir `ALLOWED_ORIGINS` en el entorno de la
-> demo. No requiere cambios de código.
+> Sin acción pendiente en Vercel: no hace falta definir `ALLOWED_ORIGINS` para
+> la demo. Cualquier ajuste de variables o deploy ocurre después del merge.
 
 ---
 

@@ -23,14 +23,19 @@ export const MAX_BODY_BYTES = 8 * 1024
 export const HONEYPOT_FIELD = 'b_url'
 
 /**
- * Dominios públicos del sitio (cliente). ALLOWED_ORIGINS (env) se suma a esta
- * lista para demos, previews con dominio propio y despliegues alternos.
- * La demo boss.internetfriends.xyz ya no se acepta por defecto: se habilita
- * explícitamente con ALLOWED_ORIGINS en el entorno que la necesite.
+ * Orígenes aceptados por defecto: los dominios públicos del cliente
+ * (bossingenieria.com y www) y la demo del portafolio
+ * (boss.internetfriends.xyz), que también envía el formulario. Es una sola
+ * lista versionada en código: la demo no depende de ALLOWED_ORIGINS (env)
+ * para funcionar. ALLOWED_ORIGINS se suma a esta lista para previews con
+ * dominio propio y despliegues alternos. El rechazo de peticiones sin Origin,
+ * con `Origin: null` o con un origen ajeno no cambia
+ * (ver docs/DECISIONS_PENDING.md, D2).
  */
 export const DEFAULT_ORIGINS = [
   'https://bossingenieria.com',
   'https://www.bossingenieria.com',
+  'https://boss.internetfriends.xyz',
 ]
 
 export function clip(value, n) {

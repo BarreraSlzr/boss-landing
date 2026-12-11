@@ -67,9 +67,13 @@ function withFetch(fake, fn) {
 
 // ---------- Origin ----------
 
-test('DEFAULT_ORIGINS: solo el dominio del cliente y su www', () => {
-  assert.deepEqual(DEFAULT_ORIGINS, ['https://bossingenieria.com', 'https://www.bossingenieria.com'])
-  assert.ok(!DEFAULT_ORIGINS.includes('https://boss.internetfriends.xyz'))
+test('DEFAULT_ORIGINS: dominios del cliente y la demo del portafolio', () => {
+  assert.deepEqual(DEFAULT_ORIGINS, [
+    'https://bossingenieria.com',
+    'https://www.bossingenieria.com',
+    'https://boss.internetfriends.xyz',
+  ])
+  assert.ok(DEFAULT_ORIGINS.includes('https://boss.internetfriends.xyz'))
 })
 
 test('isAllowedOrigin: sin Origin, null, malformado o esquema raro se rechaza', () => {
@@ -78,11 +82,11 @@ test('isAllowedOrigin: sin Origin, null, malformado o esquema raro se rechaza', 
   }
 })
 
-test('isAllowedOrigin: bossingenieria.com y www pasan; un origen ajeno no', () => {
+test('isAllowedOrigin: dominios del cliente y demo pasan; un origen ajeno no', () => {
   assert.equal(isAllowedOrigin('https://bossingenieria.com', 'x', ALLOW), true)
   assert.equal(isAllowedOrigin('https://www.bossingenieria.com', 'x', ALLOW), true)
+  assert.equal(isAllowedOrigin('https://boss.internetfriends.xyz', 'x', ALLOW), true)
   assert.equal(isAllowedOrigin('https://evil.example', 'x', ALLOW), false)
-  assert.equal(isAllowedOrigin('https://boss.internetfriends.xyz', 'x', ALLOW), false)
 })
 
 test('isAllowedOrigin: tolera entradas con barra final o solo host', () => {
@@ -116,9 +120,13 @@ test('POST /api/contact: Origin null -> 403', async () => {
   assert.equal(res.statusCode, 403)
 })
 
-test('POST /api/contact: bossingenieria.com y www pasan el filtro de Origin', async () => {
+test('POST /api/contact: dominios del cliente y demo pasan el filtro de Origin', async () => {
   process.env.VERCEL_ENV = 'production'
-  for (const origin of ['https://bossingenieria.com', 'https://www.bossingenieria.com']) {
+  for (const origin of [
+    'https://bossingenieria.com',
+    'https://www.bossingenieria.com',
+    'https://boss.internetfriends.xyz',
+  ]) {
     const res = await callContact({ headers: { origin } })
     // Pasa Origin y falla la validación del cuerpo (400), no el 403.
     assert.equal(res.statusCode, 400, origin)

@@ -232,11 +232,13 @@ three.js puro, procedural e interactivo, como se pidió.
   (solo lo rellenan los bots: se responde `ok` sin reenviar nada), rate limit
   de 5 solicitudes válidas cada 10 minutos por IP real (en memoria, por
   instancia; ver `docs/DECISIONS_PENDING.md`) y validación estricta de `Origin`.
-- **Orígenes aceptados**: solo `bossingenieria.com` y `www.bossingenieria.com`
-  vienen en `DEFAULT_ORIGINS`; `ALLOWED_ORIGINS` (env, separada por comas)
-  suma dominios extra —por ejemplo la demo `boss.internetfriends.xyz`, que ya
-  no entra por defecto—. Sin cabecera `Origin`, con `Origin: null` o con un
-  origen ajeno se responde `403`.
+- **Orígenes aceptados**: `bossingenieria.com`, `www.bossingenieria.com` y la
+  demo del portafolio `boss.internetfriends.xyz` vienen en `DEFAULT_ORIGINS`
+  (una sola lista versionada en código, sin depender de variables de entorno
+  para que la demo funcione). `ALLOWED_ORIGINS` (env, separada por comas) suma
+  dominios extra para previews con dominio propio o despliegues alternos. Sin
+  cabecera `Origin`, con `Origin: null` o con un origen ajeno se responde
+  `403`.
 - **Previews y dev**: fuera de producción (`VERCEL_ENV !== 'production'`) se
   acepta además el mismo host del despliegue, para que el formulario funcione
   en previews y `vercel dev`; el middleware de Vite aplica la misma regla. En
@@ -249,6 +251,6 @@ three.js puro, procedural e interactivo, como se pidió.
   los botones. El repo no hace ninguna llamada saliente a un servicio de correo:
   el correo solo se usa en el enlace `mailto:` del cliente.
 - **Variables**: `DISCORD_WEBHOOK_URL` (obligatoria) y `ALLOWED_ORIGINS`
-  (opcional).
+  (opcional; solo hace falta para dominios adicionales, no para la demo).
 - Solo las solicitudes válidas gastan cuota y abren el webhook; las inválidas o
   con el campo trampa mueren antes de tocar Discord.
