@@ -19,6 +19,7 @@ pnpm install
 pnpm dev        # http://localhost:5173
 pnpm build      # bundle en dist/
 pnpm preview    # sirve dist/
+pnpm test       # pruebas del endpoint de contacto (node:test)
 pnpm smoke      # valida el mundo en Node (sin navegador)
 ```
 
@@ -89,6 +90,10 @@ src/
   stations.js  las 14 estaciones (una función cada una)
   world.js     distrito: zanja, red, plaza, curvas de cámara
   main.js      DOM del story, renderer, motor de scroll, HUD/rail
+api/
+  contact.js   función serverless POST /api/contact (Vercel)
+  _shared/contact-core.js  validación, payload de Discord, Origin, IP y timeouts
+test/contact-core.test.mjs pruebas del endpoint (node:test)
 test/smoke.mjs mundo validado en Node (sin DOM)
 ```
 
@@ -225,13 +230,27 @@ three.js puro, procedural e interactivo, como se pidió.
   arman el mismo embed de Discord (antes eran dos copias que ya divergían).
 - **Blindaje**: cuerpo máximo de 8 KB, campo trampa `input[name="b_url"]`
   (solo lo rellenan los bots: se responde `ok` sin reenviar nada), rate limit
-  de 5 solicitudes válidas cada 10 minutos por IP (en memoria, por instancia) y
-  validación de `Origin` contra el host del despliegue.
-- **Orígenes aceptados**: `bossingenieria.com`, `www.bossingenieria.com` y
-  `boss.internetfriends.xyz` (demo del portafolio) vienen en
-  `DEFAULT_ORIGINS`; el mismo host del despliegue también pasa, así que sirve
-  en previews. `ALLOWED_ORIGINS` (env, separada por comas) suma dominios extra.
+  de 5 solicitudes válidas cada 10 minutos por IP real (en memoria, por
+  instancia; ver `docs/DECISIONS_PENDING.md`) y validación estricta de `Origin`.
+- **Orígenes aceptados**: `bossingenieria.com`, `www.bossingenieria.com` y la
+  demo del portafolio `boss.internetfriends.xyz` vienen en `DEFAULT_ORIGINS`
+  (una sola lista versionada en código, sin depender de variables de entorno
+  para que la demo funcione). `ALLOWED_ORIGINS` (env, separada por comas) suma
+  dominios extra para previews con dominio propio o despliegues alternos. Sin
+  cabecera `Origin`, con `Origin: null` o con un origen ajeno se responde
+  `403`.
+- **Previews y dev**: fuera de producción (`VERCEL_ENV !== 'production'`) se
+  acepta además el mismo host del despliegue, para que el formulario funcione
+  en previews y `vercel dev`; el middleware de Vite aplica la misma regla. En
+  producción solo cuenta la allowlist.
+- **IP del rate limit**: manda `x-real-ip` / `x-vercel-forwarded-for` (los fija
+  Vercel); si solo hay `X-Forwarded-For` se toma el último salto, porque el
+  primero lo controla el cliente. Sin IP confiable la clave es `unknown`.
+- **Timeouts**: el webhook de Discord corta a los 8 s y ese caso se responde
+  como `504`; el formulario del cliente corta a los 15 s y siempre rehabilita
+  los botones. El repo no hace ninguna llamada saliente a un servicio de correo:
+  el correo solo se usa en el enlace `mailto:` del cliente.
 - **Variables**: `DISCORD_WEBHOOK_URL` (obligatoria) y `ALLOWED_ORIGINS`
-  (opcional).
+  (opcional; solo hace falta para dominios adicionales, no para la demo).
 - Solo las solicitudes válidas gastan cuota y abren el webhook; las inválidas o
   con el campo trampa mueren antes de tocar Discord.

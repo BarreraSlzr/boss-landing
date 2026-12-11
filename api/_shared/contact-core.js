@@ -23,9 +23,14 @@ export const MAX_BODY_BYTES = 8 * 1024
 export const HONEYPOT_FIELD = 'b_url'
 
 /**
- * Dominios públicos del sitio: el del cliente y el del portafolio donde vive
- * la demo. Sirven aunque el `Host` del despliegue llegue reescrito por un
- * proxy; ALLOWED_ORIGINS (env) se suma a esta lista.
+ * Orígenes aceptados por defecto: los dominios públicos del cliente
+ * (bossingenieria.com y www) y la demo del portafolio
+ * (boss.internetfriends.xyz), que también envía el formulario. Es una sola
+ * lista versionada en código: la demo no depende de ALLOWED_ORIGINS (env)
+ * para funcionar. ALLOWED_ORIGINS se suma a esta lista para previews con
+ * dominio propio y despliegues alternos. El rechazo de peticiones sin Origin,
+ * con `Origin: null` o con un origen ajeno no cambia
+ * (ver docs/DECISIONS_PENDING.md, D2).
  */
 export const DEFAULT_ORIGINS = [
   'https://bossingenieria.com',
@@ -96,19 +101,54 @@ export function buildDiscordPayload(data) {
   }
 }
 
-export async function postDiscord(webhookUrl, payload, fetchImpl = fetch) {
-  const res = await fetchImpl(webhookUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
+/** Tiempo máximo que esperamos a Discord antes de responder 504. */
+export const DISCORD_TIMEOUT_MS = 8000
+
+function discordError(cause, status, code, message) {
+  const err = new Error(message)
+  err.status = status
+  err.code = code
+  if (cause) err.cause = cause
+  return err
+}
+
+export async function postDiscord(webhookUrl, payload, fetchImpl = fetch, { timeoutMs = DISCORD_TIMEOUT_MS } = {}) {
+  let res
+  try {
+    res = await fetchImpl(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      // Si Discord no contesta, cortamos nosotros: una función serverless
+      // colgada nunca responde y el formulario se queda esperando.
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+  } catch (cause) {
+    if (cause?.name === 'TimeoutError' || cause?.name === 'AbortError') {
+      throw discordError(cause, 504, 'TIMEOUT', 'Discord webhook timed out')
+    }
+    throw discordError(cause, 502, 'NETWORK', 'Discord webhook unavailable')
+  }
   if (!res.ok) {
     const detail = await res.text().catch(() => '')
-    const err = new Error(`Discord webhook failed (${res.status})`)
-    err.status = 502
+    const err = discordError(null, 502, 'HTTP', `Discord webhook failed (${res.status})`)
     err.detail = detail.slice(0, 200)
     throw err
   }
+}
+
+/**
+ * Traduce un fallo de postDiscord a la respuesta HTTP del endpoint:
+ * 504 si Discord no contestó a tiempo, 502 para cualquier otro fallo.
+ */
+export function describeDiscordFailure(error) {
+  if (error?.code === 'TIMEOUT') {
+    return {
+      status: 504,
+      error: 'El servicio de contacto tardó demasiado. Intenta de nuevo en unos minutos.',
+    }
+  }
+  return { status: 502, error: 'No pudimos registrar tu solicitud' }
 }
 
 function parseRaw(raw) {
@@ -173,26 +213,78 @@ export function readJsonBody(req) {
   })
 }
 
-export function clientIp(headers = {}) {
-  const fwd = headers['x-forwarded-for'] || headers['X-Forwarded-For']
-  if (fwd) return String(fwd).split(',')[0].trim() || 'unknown'
-  return String(headers['x-real-ip'] || headers['X-Real-Ip'] || 'unknown')
+/** Cabeceras que Vercel fija y que el cliente no puede falsificar. */
+const TRUSTED_IP_HEADERS = ['x-real-ip', 'x-vercel-forwarded-for']
+
+function headerValue(headers, name) {
+  if (!headers) return ''
+  const direct = headers[name]
+  if (direct != null && direct !== '') return String(direct)
+  const canonical = name
+    .split('-')
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join('-')
+  const alt = headers[canonical]
+  return alt != null ? String(alt) : ''
+}
+
+/** Último salto de una lista de IPs: el que agregó el proxy más cercano. */
+function lastHop(value) {
+  const parts = String(value || '')
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+  return parts.length ? parts[parts.length - 1] : ''
 }
 
 /**
- * Origen permitido: mismo host del despliegue o allowlist explícita
- * (DEFAULT_ORIGINS + ALLOWED_ORIGINS). Sin cabecera Origin se deja pasar.
+ * IP para el rate limit. El primer valor de X-Forwarded-For lo controla el
+ * cliente, así que no se usa: mandan x-real-ip / x-vercel-forwarded-for (Vercel
+ * los fija y no se pueden falsificar) y, como último recurso, el ÚLTIMO salto
+ * de XFF (el que agregó el proxy de confianza más cercano). Sin IP confiable
+ * la clave es 'unknown': un bucket compartido, deliberadamente conservador.
+ *
+ * Nota: el limitador sigue siendo en memoria por instancia (no distribuido);
+ * ver docs/DECISIONS_PENDING.md.
  */
-export function isAllowedOrigin(origin, host, allow = []) {
-  if (!origin) return true
+export function clientIp(headers = {}) {
+  for (const name of TRUSTED_IP_HEADERS) {
+    const ip = lastHop(headerValue(headers, name))
+    if (ip) return ip
+  }
+  return lastHop(headerValue(headers, 'x-forwarded-for')) || 'unknown'
+}
+
+/**
+ * Origen permitido: allowlist explícita (DEFAULT_ORIGINS + ALLOWED_ORIGINS).
+ * Sin cabecera Origin, con `Origin: null` o con una URL malformada se rechaza:
+ * el formulario siempre es same-origin y manda Origin.
+ *
+ * `allowSameHost` acepta además el host del despliegue; úsalo SOLO fuera de
+ * producción (previews y middleware de dev). En producción la allowlist es la
+ * única fuente de verdad.
+ */
+export function isAllowedOrigin(origin, host, allow = [], { allowSameHost = false } = {}) {
+  if (typeof origin !== 'string') return false
+  const raw = origin.trim()
+  if (!raw || raw === 'null') return false
   let parsed
   try {
-    parsed = new URL(String(origin))
+    parsed = new URL(raw)
   } catch {
     return false
   }
-  if (allow.some((a) => a === parsed.origin || a === parsed.host)) return true
-  return Boolean(host) && parsed.host === host
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false
+  const candidateOrigin = parsed.origin
+  const candidateHost = parsed.host.toLowerCase()
+  const allowed = allow.some((entry) => {
+    const value = String(entry ?? '').trim().replace(/\/+$/, '')
+    if (!value) return false
+    return value.toLowerCase() === candidateOrigin.toLowerCase() || value.toLowerCase() === candidateHost
+  })
+  if (allowed) return true
+  if (!allowSameHost) return false
+  return Boolean(host) && String(host).trim().toLowerCase() === candidateHost
 }
 
 /**

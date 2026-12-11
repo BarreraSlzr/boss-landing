@@ -2,15 +2,16 @@
  * POST /api/contact — registra una cotización vía Discord webhook.
  * El secreto vive solo en DISCORD_WEBHOOK_URL (Vercel / .env.local).
  *
- * Blindajes: límite de cuerpo, honeypot, rate limit por IP y validación de
- * Origin (dominios del sitio + ALLOWED_ORIGINS) para que el endpoint no sirva
- * de relay de spam.
+ * Blindajes: límite de cuerpo, honeypot, rate limit por IP real (detrás de
+ * Vercel) y validación de Origin (allowlist del sitio + ALLOWED_ORIGINS) para
+ * que el endpoint no sirva de relay de spam.
  */
 import {
   buildDiscordPayload,
   clientIp,
   createRateLimiter,
   DEFAULT_ORIGINS,
+  describeDiscordFailure,
   isAllowedOrigin,
   isHoneypotFilled,
   postDiscord,
@@ -54,7 +55,11 @@ export default async function handler(req, res) {
   }
 
   const headers = req.headers || {}
-  if (!isAllowedOrigin(headers.origin, headers.host, allowedOrigins)) {
+  // En producción la allowlist es la única fuente de verdad. Previews y
+  // `vercel dev` corren en hosts distintos: ahí aceptamos además el mismo host
+  // del despliegue para no romper el formulario de la propia URL de preview.
+  const allowSameHost = process.env.VERCEL_ENV !== 'production'
+  if (!isAllowedOrigin(headers.origin, headers.host, allowedOrigins, { allowSameHost })) {
     fail(res, 403, 'Origen no permitido')
     return
   }
@@ -91,7 +96,8 @@ export default async function handler(req, res) {
   try {
     await postDiscord(webhookUrl, buildDiscordPayload(checked.data))
     res.status(200).json({ ok: true })
-  } catch {
-    fail(res, 502, 'No pudimos registrar tu solicitud')
+  } catch (e) {
+    const failure = describeDiscordFailure(e)
+    fail(res, failure.status, failure.error)
   }
 }
