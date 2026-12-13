@@ -205,6 +205,10 @@ const sections = buildSections()
 
 // ---------- formulario de cotización: WhatsApp o Discord (vía /api/contact) ----------
 const CONTACT_ENDPOINT = '/api/contact'
+// Tope del formulario: si el servidor no contesta, no dejamos los botones
+// deshabilitados para siempre. El endpoint ya corta a los 8 s; 15 s cubre
+// arranques en frío y redes lentas sin colgar la UI.
+const CONTACT_TIMEOUT_MS = 15000
 {
   const form = document.getElementById('quote-form')
   if (form) {
@@ -262,15 +266,21 @@ const CONTACT_ENDPOINT = '/api/contact'
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ ...d, origen: 'landing-cotizacion' }),
+          signal: AbortSignal.timeout(CONTACT_TIMEOUT_MS),
         })
         const payload = await res.json().catch(() => ({}))
         if (!res.ok || !payload.ok) {
           return fail(payload.error || 'No pudimos registrar tu solicitud. Intenta de nuevo.', payload.field)
         }
         registered = true
-      } catch {
+      } catch (err) {
+        if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+          return fail('La solicitud tardó demasiado. Revisa tu conexión e intenta de nuevo.')
+        }
         return fail('Sin conexión al servidor. Revisa tu red e intenta de nuevo.')
       } finally {
+        // Pase lo que pase (respuesta, error o timeout) los botones se
+        // rehabilitan; el timeout garantiza que este bloque siempre corra.
         setBusy(false)
       }
 

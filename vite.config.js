@@ -1,6 +1,8 @@
 import { defineConfig, loadEnv } from 'vite'
 import {
   buildDiscordPayload,
+  describeDiscordFailure,
+  isAllowedOrigin,
   isHoneypotFilled,
   postDiscord,
   readJsonBody,
@@ -8,11 +10,12 @@ import {
 } from './api/_shared/contact-core.js'
 
 /**
- * Espejo de desarrollo de /api/contact: misma validación y mismo payload que
- * producción (api/_shared/contact-core.js), para que `vite` no diverja de
- * Vercel. Rate limit y chequeo de Origin viven solo en la función serverless.
+ * Espejo de desarrollo de /api/contact: misma validación, payload, chequeo de
+ * Origin y timeouts que producción (api/_shared/contact-core.js), para que
+ * `vite` no diverja de Vercel. El rate limit sigue viviendo solo en la función
+ * serverless.
  */
-function contactApiPlugin(webhookUrl) {
+function contactApiPlugin({ webhookUrl, allowedOrigins = [] }) {
   const send = (res, status, payload, headers = {}) => {
     res.statusCode = status
     res.setHeader('Content-Type', 'application/json')
@@ -39,6 +42,13 @@ function contactApiPlugin(webhookUrl) {
           return
         }
 
+        // En dev el host es localhost:5173 (o el que use vite): la regla de
+        // mismo host cubre el formulario local sin abrir la puerta al resto.
+        if (!isAllowedOrigin(req.headers.origin, req.headers.host, allowedOrigins, { allowSameHost: true })) {
+          send(res, 403, { ok: false, error: 'Origen no permitido' })
+          return
+        }
+
         let body
         try {
           body = await readJsonBody(req)
@@ -62,8 +72,9 @@ function contactApiPlugin(webhookUrl) {
         try {
           await postDiscord(webhookUrl, buildDiscordPayload(checked.data))
           send(res, 200, { ok: true })
-        } catch {
-          send(res, 502, { ok: false, error: 'No pudimos registrar tu solicitud' })
+        } catch (e) {
+          const failure = describeDiscordFailure(e)
+          send(res, failure.status, { ok: false, error: failure.error })
         }
       })
     },
@@ -72,12 +83,16 @@ function contactApiPlugin(webhookUrl) {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
+  const allowedOrigins = String(env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
   return {
     base: './',
     build: {
       assetsInlineLimit: 0,
       chunkSizeWarningLimit: 1600,
     },
-    plugins: [contactApiPlugin(env.DISCORD_WEBHOOK_URL)],
+    plugins: [contactApiPlugin({ webhookUrl: env.DISCORD_WEBHOOK_URL, allowedOrigins })],
   }
 })
