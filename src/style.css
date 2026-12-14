@@ -1256,7 +1256,7 @@ body.ready #sheet .plan-callout {
     transform 0.9s var(--ease) 0.1s;
 }
 
-.section.active .finale h2 {
+.finale.active h2 {
   opacity: 1;
   transform: none;
 }
@@ -1270,7 +1270,7 @@ body.ready #sheet .plan-callout {
   transition: opacity 0.9s var(--ease) 0.3s;
 }
 
-.section.active .finale p {
+.finale.active p {
   opacity: 1;
 }
 
@@ -2174,8 +2174,10 @@ body.ready #sheet .plan-callout {
   .station-card {
     border-radius: 14px;
   }
+  /* el título de CONTACTO no debe quedar bajo la cabecera fija */
   .finale .inner {
     gap: 9px;
+    padding-top: 60px;
     padding-bottom: 46px;
   }
   .finale h2 {
